@@ -1,4 +1,3 @@
-
 import os
 import json
 import time
@@ -14,12 +13,15 @@ from atproto import Client, models
 # BEAUTYFAN TOTAL REPOSTER
 #
 # RUN_1:
-#   Repost Always + Hashtags + Multibooster
+#   Repost Always + Multibooster
 #   + Promo Random + Own Posts
 #
 # RUN_2:
-#   Repost Always + Hashtags
-#   + Promo Last + Own Posts
+#   Repost Always + Promo Last
+#   + Own Posts
+#
+# Hashtags:
+#   UITGESCHAKELD - HASHTAGS is leeg.
 #
 # Likes:
 #   Alleen na succesvolle normale repost.
@@ -85,7 +87,8 @@ HASHTAG_BLACKLIST_LIST = (
     "lists/3mfr6dhkalx2h"
 )
 
-HASHTAGS = ["#eyescandy"]
+# Leeg = hashtag zoeken uitgeschakeld.
+HASHTAGS = []
 
 
 # ------------------------------------------------------------
@@ -127,7 +130,6 @@ def parse_dt(value):
 
 def post_datetime(post):
     record = getattr(post, "record", None)
-
     created = getattr(record, "created_at", None)
 
     if not created:
@@ -146,41 +148,35 @@ def age_ok(post, hours):
 
 
 def load_state():
+    default = {
+        "normal_reposts": {},
+        "likes": {},
+        "promo_random_used": {},
+        "multibooster_seen": {},
+    }
+
     if not os.path.exists(STATE_FILE):
-        return {
-            "normal_reposts": {},
-            "likes": {},
-            "promo_random_used": {},
-            "multibooster_seen": {},
-        }
+        return default
 
     try:
         with open(STATE_FILE, "r", encoding="utf-8") as f:
             data = json.load(f)
 
-        data.setdefault("normal_reposts", {})
-        data.setdefault("likes", {})
-        data.setdefault("promo_random_used", {})
-        data.setdefault("multibooster_seen", {})
+        for key, value in default.items():
+            data.setdefault(key, value)
 
         return data
 
     except Exception as e:
         print(f"STATE WARNING: {e}")
-
-        return {
-            "normal_reposts": {},
-            "likes": {},
-            "promo_random_used": {},
-            "multibooster_seen": {},
-        }
+        return default
 
 
 def save_state():
     temp = STATE_FILE + ".tmp"
 
     with open(temp, "w", encoding="utf-8") as f:
-        json.dump(state, f, indent=2)
+        json.dump(state, f, indent=2, ensure_ascii=False)
 
     os.replace(temp, STATE_FILE)
 
@@ -395,13 +391,20 @@ def repost(post, label, do_like=True):
         return True
 
     except Exception as e:
+        msg = str(e).lower()
+
+        if "already" in msg or "duplicate" in msg:
+            state["normal_reposts"][post.uri] = now_utc().isoformat()
+
         print(f"REPOST ERROR [{label}]: {e}")
         return False
 
 
 # ------------------------------------------------------------
 # REBOOST
-# Removes existing repost first, then reposts.
+# Fetches fresh viewer data.
+# Removes existing repost with delete_repost(uri).
+# Then reposts.
 # ------------------------------------------------------------
 
 def reboost(post, label, do_like=False):
@@ -411,24 +414,29 @@ def reboost(post, label, do_like=False):
         return False
 
     try:
-        existing = getattr(
-            getattr(post, "viewer", None),
-            "repost",
-            None
-        )
-
-        if existing:
-            parts = existing.rsplit("/", 1)
-            rkey = parts[-1]
-
-            client.delete_record(
-                repo=client.me.did,
-                collection="app.bsky.feed.repost",
-                rkey=rkey
+        # Fetch fresh post data to check existing repost.
+        try:
+            result = client.app.bsky.feed.get_posts(
+                {"uris": [post.uri]}
             )
 
-            time.sleep(SLEEP_SECONDS)
+            if result.posts:
+                viewer = getattr(result.posts[0], "viewer", None)
+                existing_repost = (
+                    getattr(viewer, "repost", None)
+                    if viewer else None
+                )
 
+                if existing_repost:
+                    client.delete_repost(post.uri)
+
+                    print(f"[UNREPOST] {label}: {post.uri}")
+                    time.sleep(SLEEP_SECONDS)
+
+        except Exception as e:
+            print(f"UNREPOST NOTE [{label}]: {e}")
+
+        # Publish repost again.
         client.repost(post.uri, post.cid)
 
         actions += 1
@@ -470,25 +478,32 @@ def collect_repost_always():
 
             candidates.append((post, "Repost Always"))
 
-            # Maximum 5 per author is enforced globally later.
-
     print(f"[REPOST ALWAYS] {len(candidates)} geschikte posts")
     return candidates
 
 
 # ------------------------------------------------------------
 # HASHTAGS
+# Empty HASHTAGS means no hashtag searches.
 # ------------------------------------------------------------
 
 def collect_hashtags():
+    active = [
+        hashtag.strip()
+        for hashtag in HASHTAGS
+        if hashtag and hashtag.strip()
+    ]
+
+    if not active:
+        print("[HASHTAGS] uitgeschakeld: geen actieve hashtags")
+        return []
+
     print("[HASHTAGS] zoeken...")
 
     blacklist = get_blacklist()
     candidates = []
 
-    for hashtag in HASHTAGS:
-        if not hashtag:
-            continue
+    for hashtag in active:
 
         try:
             result = client.app.bsky.feed.search_posts(
@@ -535,16 +550,21 @@ def process_multibooster():
             break
 
         eligible = [
-            p
-            for p in author_feed(actor, 20, "MULTIBOOSTER")
-            if suitable(p) and age_ok(p, PROMO_MAX_AGE_HOURS)
+            post
+            for post in author_feed(actor, 20, "MULTIBOOSTER")
+            if suitable(post)
+            and age_ok(post, PROMO_MAX_AGE_HOURS)
         ][:3]
 
         if not eligible:
             continue
 
         seen = state["multibooster_seen"].setdefault(actor, {})
-        unvisited = [p for p in eligible if p.uri not in seen]
+
+        unvisited = [
+            post for post in eligible
+            if post.uri not in seen
+        ]
 
         if not unvisited:
             for post in eligible:
@@ -554,7 +574,7 @@ def process_multibooster():
 
         chosen = sorted(
             unvisited,
-            key=lambda p: post_datetime(p) or now_utc()
+            key=lambda post: post_datetime(post) or now_utc()
         )[0]
 
         if reboost(chosen, "Multibooster"):
@@ -577,9 +597,10 @@ def process_promo_last():
             break
 
         eligible = [
-            p
-            for p in author_feed(actor, 20, "PROMO LAST")
-            if suitable(p) and age_ok(p, PROMO_MAX_AGE_HOURS)
+            post
+            for post in author_feed(actor, 20, "PROMO LAST")
+            if suitable(post)
+            and age_ok(post, PROMO_MAX_AGE_HOURS)
         ]
 
         if eligible:
@@ -602,9 +623,9 @@ def process_promo_random():
             break
 
         eligible = [
-            p
-            for p in author_feed(actor, 60, "PROMO RANDOM")
-            if suitable(p)
+            post
+            for post in author_feed(actor, 60, "PROMO RANDOM")
+            if suitable(post)
         ][:PROMO_RANDOM_POOL]
 
         if not eligible:
@@ -617,8 +638,8 @@ def process_promo_random():
         )
 
         fresh = [
-            p for p in eligible
-            if p.uri not in used
+            post for post in eligible
+            if post.uri not in used
         ]
 
         if fresh:
@@ -626,13 +647,18 @@ def process_promo_random():
 
         else:
             reusable = [
-                p for p in eligible
+                post
+                for post in eligible
                 if (
-                    parse_dt(used.get(p.uri)) or now_utc()
+                    parse_dt(used.get(post.uri)) or now_utc()
                 ) <= cutoff
             ]
 
             if not reusable:
+                print(
+                    f"[PROMO RANDOM] {actor}: "
+                    f"geen post beschikbaar binnen 24-uursregel"
+                )
                 continue
 
             chosen = random.choice(reusable)
