@@ -58,7 +58,8 @@
   "promo_random_used": {
     "did:plc:sp54ouue6fp2dlvn2cux54ka": {
       "at://did:plc:sp54ouue6fp2dlvn2cux54ka/app.bsky.feed.post/3n5safilm6m2z": "2026-12-29T10:01:47.317743+00:00",
-      "at://did:plc:sp54ouue6fp2dlvn2cux54ka/app.bsky.feed.post/3n5s3is25cd2t": "2026-12-29T10:21:27.521390+00:00"
+      "at://did:plc:sp54ouue6fp2dlvn2cux54ka/app.bsky.feed.post/3n5s3is25cd2t": "2026-12-29T10:21:27.521390+00:00",
+      "at://did:plc:sp54ouue6fp2dlvn2cux54ka/app.bsky.feed.post/3n5sc7cb4ee2w": "2026-12-29T10:40:33.927437+00:00"
     },
     "did:plc:j2zyb7dcty4dcuyighzidlnb": {
       "at://did:plc:j2zyb7dcty4dcuyighzidlnb/app.bsky.feed.post/3n5scegmigq2u": "2026-12-29T10:01:49.828444+00:00"
@@ -67,7 +68,8 @@
   "multibooster_seen": {
     "did:plc:ddhi5njd65ls7dwid37f7uwv": {
       "at://did:plc:ddhi5njd65ls7dwid37f7uwv/app.bsky.feed.post/3n5s6u2zv2a2k": "2026-12-29T10:01:44.750447+00:00",
-      "at://did:plc:ddhi5njd65ls7dwid37f7uwv/app.bsky.feed.post/3n5sc7cvx4q2r": "2026-12-29T10:21:25.072822+00:00"
+      "at://did:plc:ddhi5njd65ls7dwid37f7uwv/app.bsky.feed.post/3n5sc7cvx4q2r": "2026-12-29T10:21:25.072822+00:00",
+      "at://did:plc:ddhi5njd65ls7dwid37f7uwv/app.bsky.feed.post/3n5sfkrqqrq2h": "2026-12-29T10:40:31.548426+00:00"
     }
   }
 }
