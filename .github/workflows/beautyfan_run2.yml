@@ -1,8 +1,14 @@
-
 name: Beautyfan Reposter RUN 2
 
 on:
   workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: beautyfan-reposter
+  cancel-in-progress: false
 
 jobs:
   repost:
@@ -12,6 +18,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -30,3 +38,11 @@ jobs:
           RUN_MODE: RUN_2
           STATE_FILE: state_beautyfan.json
         run: python beautyfan_reposter.py
+
+      - name: Save Beautyfan state
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state_beautyfan.json
+          git diff --cached --quiet || git commit -m "Update Beautyfan state RUN 2"
+          git push origin HEAD:${{ github.ref_name }}
